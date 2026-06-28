@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% block title %}All Timetables{% endblock %}
+{% block page_title %}<i class="fas fa-table me-2"></i>All Timetables{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h5 class="mb-0">All Generated Timetables</h5>
+  <a href="{{ url_for('generate') }}" class="btn btn-primary"><i class="fas fa-plus me-2"></i>Generate New</a>
+</div>
+<div class="card">
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0">
+      <thead style="background:#1a237e;color:#fff;">
+        <tr><th>#</th><th>Department</th><th>Semester</th><th>Created At</th><th>Actions</th></tr>
+      </thead>
+      <tbody>
+        {% for t in tts %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td><i class="fas fa-building me-1 text-muted"></i><b>{{ t.dept }}</b></td>
+          <td><span class="badge bg-primary">{{ t.semester }}</span></td>
+          <td><small class="text-muted">{{ t.created_at }}</small></td>
+          <td>
+            <a href="{{ url_for('view_timetable', tt_id=t.id) }}" class="btn btn-sm btn-outline-primary me-1" title="View">
+              <i class="fas fa-eye"></i> View
+            </a>
+            <a href="{{ url_for('download_pdf', tt_id=t.id) }}" class="btn btn-sm btn-outline-danger me-1" title="PDF">
+              <i class="fas fa-file-pdf"></i> PDF
+            </a>
+            <a href="{{ url_for('delete_timetable', tt_id=t.id) }}" class="btn btn-sm btn-outline-secondary" onclick="return confirm('Delete this timetable?')" title="Delete">
+              <i class="fas fa-trash"></i>
+            </a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-center py-5 text-muted"><i class="fas fa-table fa-3x mb-3 d-block"></i>No timetables generated yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

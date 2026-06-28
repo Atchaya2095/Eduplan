@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}Teacher View{% endblock %}
+{% block page_title %}<i class="fas fa-chalkboard-teacher me-2"></i>Teacher View{% endblock %}
+{% block content %}
+
+<div class="card mb-4">
+  <div class="card-body py-3">
+    <form method="GET" action="{{ url_for('teacher_view') }}" class="row g-2 align-items-end">
+      <div class="col-md-6">
+        <label class="form-label mb-1"><b>Select Department</b></label>
+        <select name="dept" class="form-select" onchange="this.form.submit()">
+          <option value="">-- All Departments --</option>
+          {% for d in departments %}
+          <option value="{{ d.id }}" {% if selected_dept_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <button type="submit" class="btn btn-outline-primary"><i class="fas fa-filter me-1"></i>View</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="row g-3">
+  {% for t in teachers %}
+  <div class="col-md-4 col-lg-3">
+    <div class="card h-100">
+      <div class="card-body text-center">
+        <div class="avatar mx-auto mb-3" style="width:56px;height:56px;font-size:1.4rem;">{{ t.name[0]|upper }}</div>
+        <h6 class="mb-1">{{ t.name }}</h6>
+        <span class="badge bg-secondary mb-3">{{ t.dept or 'N/A' }}</span><br>
+        <a href="{{ url_for('teacher_schedule', teacher_id=t.id) }}" class="btn btn-sm btn-outline-primary">
+          <i class="fas fa-calendar me-1"></i>View Schedule
+        </a>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="col-12 text-center py-5 text-muted">
+    <i class="fas fa-users fa-3x mb-3 d-block"></i>
+    {% if selected_dept_id %}
+      No teachers found in this department.
+    {% else %}
+      No teachers added yet. <a href="{{ url_for('admin') }}">Add teachers in Admin Panel.</a>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,580 @@
+{% extends 'base.html' %}
+{% block title %}Generate Timetable{% endblock %}
+{% block page_title %}<i class="fas fa-magic me-2"></i>Generate Timetable{% endblock %}
+
+{% block content %}
+<style>
+  /* ════════════════════════════════════════════
+     CONFIGURATION BOX — FIXED UI
+     (flexbox layout, no text overflow, proper spacing)
+  ═════════════════════════════════════════════════ */
+  .config-card {
+    border: 1px solid #ddd;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 1px 6px rgba(0,0,0,.08);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    max-height: calc(100vh - 110px);
+  }
+  .config-card .card-header {
+    background: #1a237e;
+    color: #fff;
+    border-radius: 10px 10px 0 0;
+    font-weight: 600;
+    padding: .75rem 1.1rem;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+  }
+  .config-card .card-body {
+    overflow-y: auto;
+    padding: 1.1rem 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .config-field {
+    margin-bottom: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: .35rem;
+    min-width: 0; /* prevents flex children from forcing overflow */
+  }
+  .config-field label {
+    font-weight: 700;
+    font-size: .85rem;
+    color: #1a237e;
+    white-space: normal;
+    word-break: break-word;
+  }
+  .config-field select,
+  .config-field input {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .config-field select option {
+    white-space: normal;
+  }
+  .config-section-title {
+    font-size: .9rem;
+    font-weight: 700;
+    color: #1a237e;
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    margin: .25rem 0 .75rem 0;
+  }
+  .config-hint {
+    font-size: .76rem;
+    color: #6c757d;
+    margin: -.25rem 0 .75rem 0;
+    line-height: 1.4;
+    word-wrap: break-word;
+  }
+  .teacher-assign-block {
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    padding: .65rem;
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    background: #f8f9fa;
+    margin-bottom: .85rem;
+    min-width: 0;
+  }
+  .teacher-assign-block .subj-label {
+    font-size: .82rem;
+    font-weight: 700;
+    color: #222;
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    flex-wrap: wrap;
+    word-break: break-word;
+  }
+
+  /* ════════════════════════════════════════════
+     TOAST NOTIFICATION (Weekly Hours Validation)
+  ═════════════════════════════════════════════════ */
+  #hoursToast {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 2000;
+    min-width: 280px;
+    max-width: 360px;
+    border-radius: 10px;
+    padding: 14px 18px;
+    font-size: .9rem;
+    font-weight: 600;
+    box-shadow: 0 6px 20px rgba(0,0,0,.18);
+    display: none;
+    align-items: flex-start;
+    gap: .6rem;
+    border-left: 5px solid transparent;
+  }
+  #hoursToast.show { display: flex; animation: slideInToast .35s ease; }
+  #hoursToast.toast-ok      { background:#e8f5e9; color:#1b5e20; border-left-color:#2e7d32; }
+  #hoursToast.toast-low     { background:#fff3e0; color:#e65100; border-left-color:#e65100; }
+  #hoursToast.toast-high    { background:#ffebee; color:#b71c1c; border-left-color:#b71c1c; }
+  #hoursToast .toast-close {
+    margin-left: auto;
+    cursor: pointer;
+    opacity: .6;
+    font-size: .85rem;
+  }
+  #hoursToast .toast-close:hover { opacity: 1; }
+  @keyframes slideInToast {
+    from { transform: translateX(40px); opacity: 0; }
+    to   { transform: translateX(0); opacity: 1; }
+  }
+
+  /* ════════════════════════════════════════════
+     HIDDEN OFFICIAL PDF LAYOUT (browser print path)
+     FIXED STRUCTURE: P1 | P2 | BREAK | P3 | P4 | LUNCH | P5 | P6 | P7
+  ═════════════════════════════════════════════════ */
+  #pdf-content { display: none; }
+
+  @media print {
+    @page {
+      size: A4 landscape;
+      margin: 5mm;
+    }
+    .no-print { display: none !important; }
+    #pdf-content { display: block !important; }
+    body * { visibility: hidden; }
+    #pdf-content, #pdf-content * { visibility: visible; }
+    #pdf-content {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+    }
+    #pdf-content, #pdf-content table, #pdf-content tr, #pdf-content td, #pdf-content th {
+      page-break-inside: avoid;
+    }
+  }
+
+  .pdf-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border: 1.2px solid #999;
+    border-radius: 3px;
+    padding: 6px 12px;
+    margin-bottom: 6px;
+    background: #fff;
+  }
+  .pdf-header .logo-box img { height: 46px; width: 46px; object-fit: contain; }
+  .pdf-header .college-info { text-align: center; flex: 1; padding: 0 10px; }
+  .pdf-header .college-info .cname { font-size: .92rem; font-weight: 800; color: #111; letter-spacing: .2px; line-height: 1.2; }
+  .pdf-header .college-info .csub { font-size: .62rem; color: #333; margin-top: 2px; line-height: 1.3; }
+
+  .pdf-tt-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: .6rem;
+    margin-bottom: 6px;
+  }
+  .pdf-tt-table th, .pdf-tt-table td {
+    border: 1px solid #999;
+    padding: 3px 3px;
+    text-align: center;
+    vertical-align: middle;
+    color: #111;
+    word-wrap: break-word;
+  }
+  .pdf-tt-table th { background: #eee; font-weight: 700; }
+  .pdf-tt-table .day-col { background: #f5f5f5; font-weight: 700; width: 6%; }
+  .pdf-tt-table th.break-col, .pdf-tt-table td.break-col { background: #fff8e1; color:#8d6e00; font-weight: 700; width: 7%; }
+  .pdf-tt-table th.lunch-col, .pdf-tt-table td.lunch-col { background: #fce4ec; color:#880e4f; font-weight: 700; width: 7%; }
+  .pdf-tt-table td.lab-cell { background: #fdf3f3; font-weight: 700; color:#b71c1c; }
+
+  .pdf-subj-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: .62rem;
+    margin-bottom: 6px;
+  }
+  .pdf-subj-table th, .pdf-subj-table td {
+    border: 1px solid #999;
+    padding: 3px 4px;
+    text-align: center;
+    vertical-align: middle;
+    color: #111;
+    word-wrap: break-word;
+  }
+  .pdf-subj-table th { background: #eee; font-weight: 700; }
+  .pdf-subj-table td.left { text-align: left; }
+
+  .pdf-bottom-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border: 1px solid #999;
+    font-size: .68rem;
+  }
+  .pdf-bottom-grid .cell {
+    padding: 5px 10px;
+    border: 1px solid #999;
+  }
+  .pdf-bottom-grid .cell b { display: block; font-size: .58rem; text-transform: uppercase; color: #444; margin-bottom: 2px; }
+</style>
+
+<!-- Weekly Hours Toast Notification -->
+<div id="hoursToast" class="no-print">
+  <i class="fas fa-info-circle mt-1"></i>
+  <span id="hoursToastText"></span>
+  <span class="toast-close" onclick="document.getElementById('hoursToast').classList.remove('show')">&times;</span>
+</div>
+
+<!-- ════════════════════════════════════════════
+     NORMAL UI (clean, fixed config box)
+═════════════════════════════════════════════════ -->
+<div class="row g-4 no-print">
+
+  <div class="col-md-4">
+    <div class="config-card sticky-top" style="top:80px;">
+      <div class="card-header">
+        <i class="fas fa-sliders-h"></i><span>Configuration</span>
+      </div>
+      <div class="card-body">
+        <form method="POST" id="genForm" onsubmit="return validateAndNotify()">
+
+          <div class="config-field">
+            <label>Department</label>
+            <select name="department_id" id="deptSelect" class="form-select" required onchange="loadSubjects()">
+              <option value="">Select Department</option>
+              {% for d in departments %}
+              <option value="{{ d.id }}">{{ d.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="config-field">
+            <label>Semester</label>
+            <select name="semester" id="semesterSelect" class="form-select" required onchange="loadSubjects()">
+              <option value="">Select Semester</option>
+              {% for i in range(1,9) %}<option value="Semester {{ i }}">Semester {{ i }}</option>{% endfor %}
+            </select>
+          </div>
+
+          <hr>
+
+          <div id="assignmentSection" style="display:none;">
+            <div class="config-section-title"><i class="fas fa-tasks"></i>Assign Teachers to Subjects</div>
+            <div class="config-hint">You may pick a teacher from any department for each subject.</div>
+            <div id="subjectAssignments"></div>
+          </div>
+
+          <div id="noData" class="text-center text-muted py-3" style="display:none;">
+            <i class="fas fa-exclamation-circle fa-2x mb-2"></i>
+            <p style="font-size:.85rem;">No subjects found for this department &amp; semester.<br>Please add them in Admin Panel first.</p>
+          </div>
+
+          <!-- Bottom information (used in PDF) -->
+          <hr>
+          <div class="config-section-title"><i class="fas fa-id-badge"></i>Class Information</div>
+
+          <div class="config-field">
+            <label style="font-size:.8rem;">Class Advisor</label>
+            <input type="text" id="classAdvisor" name="class_advisor" class="form-control" placeholder="Enter name & designation">
+          </div>
+          <div class="config-field">
+            <label style="font-size:.8rem;">Class Committee Chairperson</label>
+            <input type="text" id="classChair" name="class_chair" class="form-control" placeholder="Enter name & designation">
+          </div>
+          <div class="config-field">
+            <label style="font-size:.8rem;">Student Representatives</label>
+            <input type="text" id="studentRep" name="student_rep" class="form-control" placeholder="Ms. / Mr. Name(s)">
+          </div>
+
+          <button type="submit" class="btn btn-success w-100 mt-2" id="genBtn" style="display:none;">
+            <i class="fas fa-magic me-2"></i>Generate Timetable
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-8">
+    <div class="card">
+      <div class="card-header bg-white">
+        <h6 class="mb-0"><i class="fas fa-list me-2 text-primary"></i>Subjects for Selected Department &amp; Semester</h6>
+      </div>
+      <div class="card-body p-0">
+        <table class="table table-sm mb-0" id="subjectPreviewTable">
+          <thead style="background:#f8f9fa;">
+            <tr><th>Subject</th><th>Type</th><th>Theory/Lab Hrs</th></tr>
+          </thead>
+          <tbody id="subjectPreviewBody">
+            <tr><td colspan="3" class="text-center text-muted py-4">Select department and semester to view subjects.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════
+     HIDDEN OFFICIAL PDF LAYOUT
+     FIXED STRUCTURE (non-negotiable):
+     P1 | P2 | BREAK | P3 | P4 | LUNCH | P5 | P6 | P7
+═════════════════════════════════════════════════ -->
+<div id="pdf-content">
+
+  <div class="pdf-header">
+    <div class="logo-box"><img src="/static/logo.png" alt="College Logo" onerror="this.style.display='none'"></div>
+    <div class="college-info">
+      <div class="cname">St. Peter's College of Engineering and Technology</div>
+      <div class="csub">
+        (An Autonomous Institution)<br>
+        Affiliated to Anna University &nbsp;|&nbsp; Approved by AICTE &nbsp;|&nbsp; Avadi, Chennai – 600 054
+      </div>
+    </div>
+    <div class="logo-box"><img src="/static/logo.png" alt="Accreditation Logo" onerror="this.style.display='none'"></div>
+  </div>
+
+  <table class="pdf-tt-table" id="pdfTimetableTable">
+    <thead>
+      <tr>
+        <th class="day-col">Day</th>
+        <th>P1<br>8.30-9.30</th>
+        <th>P2<br>9.30-10.25</th>
+        <th class="break-col">BREAK<br>10.25-10.35</th>
+        <th>P3<br>10.35-11.30</th>
+        <th>P4<br>11.30-12.25</th>
+        <th class="lunch-col">LUNCH<br>12.25-1.15</th>
+        <th>P5<br>1.15-2.10</th>
+        <th>P6<br>2.10-3.05</th>
+        <th>P7<br>3.05-4.00</th>
+      </tr>
+    </thead>
+    <tbody id="pdfTimetableBody">
+      <!-- Filled by JS at print time. BREAK and LUNCH columns are ALWAYS
+           rendered in this fixed position — never moved or skipped. -->
+    </tbody>
+  </table>
+
+  <table class="pdf-subj-table" id="pdfSubjectTable">
+    <thead>
+      <tr>
+        <th style="width:10%;">SUB CODE</th>
+        <th style="width:30%;">SUBJECT NAME</th>
+        <th style="width:12%;">SUBJECT ABBR</th>
+        <th style="width:10%;">CREDITS</th>
+        <th style="width:14%;">NO. OF PERIODS</th>
+        <th style="width:24%;">FACULTY NAME</th>
+      </tr>
+    </thead>
+    <tbody id="pdfSubjectBody">
+      <!-- Filled by JS -->
+    </tbody>
+  </table>
+
+  <div class="pdf-bottom-grid">
+    <div class="cell"><b>Class Advisor</b><span id="pdfClassAdvisor">—</span></div>
+    <div class="cell"><b>Student Representatives</b><span id="pdfStudentRep">—</span></div>
+    <div class="cell"><b>Class Committee Chairperson</b><span id="pdfClassChair">—</span></div>
+    <div class="cell"></div>
+  </div>
+
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+var currentSubjects = [];
+var currentDeptTeachersCache = {};
+var EXPECTED_WEEKLY_HOURS = 39;
+
+function loadSubjects(){
+  var deptId = document.getElementById('deptSelect').value;
+  var semester = document.getElementById('semesterSelect').value;
+  var section = document.getElementById('assignmentSection');
+  var noData  = document.getElementById('noData');
+  var genBtn  = document.getElementById('genBtn');
+  var container = document.getElementById('subjectAssignments');
+  var previewBody = document.getElementById('subjectPreviewBody');
+
+  if(!deptId || !semester){
+    section.style.display='none';
+    noData.style.display='none';
+    genBtn.style.display='none';
+    previewBody.innerHTML='<tr><td colspan="3" class="text-center text-muted py-4">Select department and semester to view subjects.</td></tr>';
+    return;
+  }
+
+  fetch('/api/dept_data/'+deptId+'?semester='+encodeURIComponent(semester))
+    .then(r=>r.json())
+    .then(data=>{
+      currentSubjects = data.subjects || [];
+      container.innerHTML='';
+      previewBody.innerHTML='';
+
+      if(!currentSubjects.length){
+        section.style.display='none';
+        noData.style.display='block';
+        genBtn.style.display='none';
+        previewBody.innerHTML='<tr><td colspan="3" class="text-center text-muted py-4">No subjects found for this department &amp; semester.</td></tr>';
+        return;
+      }
+      noData.style.display='none';
+
+      currentSubjects.forEach(function(s){
+        var badge = s.subject_type==='lab'?'<span class="badge bg-danger ms-1">Lab</span>':s.subject_type==='theory_lab'?'<span class="badge bg-warning text-dark ms-1">T+L</span>':'<span class="badge bg-primary ms-1">Theory</span>';
+
+        previewBody.innerHTML += '<tr><td>'+s.name+'</td><td>'+badge+'</td><td>'+(s.theory_hours||0)+'h / '+(s.lab_hours||0)+'h</td></tr>';
+
+        var html='<div class="teacher-assign-block">';
+        html+='<div class="subj-label">'+s.name+badge+'</div>';
+        html+='<select class="form-select form-select-sm teacher-dept-select" data-subject-id="'+s.id+'" onchange="loadTeachersForSubject(this)">';
+        html+='<option value="">-- Select Teacher\'s Department --</option>';
+        {% for d in departments %}
+        html+='<option value="{{ d.id }}">{{ d.name }}</option>';
+        {% endfor %}
+        html+='</select>';
+        html+='<select name="teacher_'+s.id+'" id="teacherSelect_'+s.id+'" class="form-select form-select-sm">';
+        html+='<option value="">-- Select Department First --</option>';
+        html+='</select></div>';
+        container.innerHTML+=html;
+      });
+      section.style.display='block';
+      genBtn.style.display='block';
+    });
+}
+
+function loadTeachersForSubject(selectEl){
+  var deptId = selectEl.value;
+  var subjectId = selectEl.getAttribute('data-subject-id');
+  var teacherSelect = document.getElementById('teacherSelect_'+subjectId);
+
+  if(!deptId){
+    teacherSelect.innerHTML = '<option value="">-- Select Department First --</option>';
+    return;
+  }
+
+  function populate(teachers){
+    teacherSelect.innerHTML = '<option value="">-- Assign Teacher --</option>';
+    teachers.forEach(function(t){
+      teacherSelect.innerHTML += '<option value="'+t.id+'">'+t.name+'</option>';
+    });
+  }
+
+  if(currentDeptTeachersCache[deptId]){
+    populate(currentDeptTeachersCache[deptId]);
+    return;
+  }
+
+  fetch('/api/dept_data/'+deptId)
+    .then(r=>r.json())
+    .then(data=>{
+      currentDeptTeachersCache[deptId] = data.teachers || [];
+      populate(currentDeptTeachersCache[deptId]);
+    });
+}
+
+/* ── Weekly Hours Validation (39-hour rule) — TOAST, never blocks submission ── */
+function calculateTotalWeeklyHours(){
+  var total = 0;
+  currentSubjects.forEach(function(s){
+    if(s.subject_type === 'theory'){
+      total += (s.theory_hours || 0);
+    } else if(s.subject_type === 'lab'){
+      total += (s.lab_hours || 0);
+    } else {
+      total += (s.theory_hours || 0) + (s.lab_hours || 0);
+    }
+  });
+  return total;
+}
+
+function showHoursToast(total){
+  var toast = document.getElementById('hoursToast');
+  var text = document.getElementById('hoursToastText');
+  toast.classList.remove('toast-ok','toast-low','toast-high');
+
+  if(total === EXPECTED_WEEKLY_HOURS){
+    toast.classList.add('toast-ok');
+    text.textContent = 'Total Hours: ' + total + ' (Perfect)';
+  } else if(total < EXPECTED_WEEKLY_HOURS){
+    toast.classList.add('toast-low');
+    text.textContent = 'Total Hours: ' + total + ' (Below Minimum)';
+  } else {
+    toast.classList.add('toast-high');
+    text.textContent = 'Total Hours: ' + total + ' (Above Limit)';
+  }
+  toast.classList.add('show');
+  clearTimeout(window._hoursToastTimer);
+  window._hoursToastTimer = setTimeout(function(){
+    toast.classList.remove('show');
+  }, 6000);
+}
+
+function validateAndNotify(){
+  var total = calculateTotalWeeklyHours();
+  showHoursToast(total);
+  // Toast is informational only — generation always proceeds
+  return true;
+}
+
+/* ── Build the hidden official PDF layout right before printing ──
+   FIXED STRUCTURE: BREAK after P2, LUNCH after P4 — always. */
+window.addEventListener('beforeprint', function(){
+  var pdfBody = document.getElementById('pdfTimetableBody');
+  var subjBody = document.getElementById('pdfSubjectBody');
+  pdfBody.innerHTML = '';
+  subjBody.innerHTML = '';
+
+  var days = ['MON','TUE','WED','THU','FRI','SAT'];
+  days.forEach(function(day){
+    var row = '<tr><td class="day-col">'+day+'</td>';
+    // P1, P2
+    row += '<td></td><td></td>';
+    // BREAK — fixed column, always present
+    row += '<td class="break-col">BREAK</td>';
+    // P3, P4
+    row += '<td></td><td></td>';
+    // LUNCH — fixed column, always present
+    row += '<td class="lunch-col">LUNCH</td>';
+    // P5, P6, P7
+    for(var p=5; p<=7; p++){
+      if(day==='SAT'){ row += '<td>—</td>'; continue; }
+      row += '<td></td>';
+    }
+    row += '</tr>';
+    pdfBody.innerHTML += row;
+  });
+
+  currentSubjects.forEach(function(s, idx){
+    var teacherSelect = document.getElementById('teacherSelect_'+s.id);
+    var teacherName = teacherSelect && teacherSelect.selectedOptions.length ? teacherSelect.selectedOptions[0].text : '—';
+    var periods = s.subject_type==='theory' ? (s.theory_hours+'+0')
+                : s.subject_type==='lab' ? ('0+'+s.lab_hours)
+                : (s.theory_hours+'+'+s.lab_hours);
+    var abbr = s.name.split(' ').map(function(w){return w[0];}).join('').toUpperCase().substring(0,4);
+    subjBody.innerHTML += '<tr>'
+      + '<td>S'+(idx+1).toString().padStart(3,'0')+'</td>'
+      + '<td class="left">'+s.name+'</td>'
+      + '<td>'+abbr+'</td>'
+      + '<td>'+(s.credits!=null ? s.credits : '-')+'</td>'
+      + '<td>'+periods+'</td>'
+      + '<td class="left">'+teacherName+'</td>'
+      + '</tr>';
+  });
+
+  document.getElementById('pdfClassAdvisor').textContent = document.getElementById('classAdvisor').value || '—';
+  document.getElementById('pdfClassChair').textContent  = document.getElementById('classChair').value  || '—';
+  document.getElementById('pdfStudentRep').textContent  = document.getElementById('studentRep').value  || '—';
+});
+</script>
+{% endblock %}

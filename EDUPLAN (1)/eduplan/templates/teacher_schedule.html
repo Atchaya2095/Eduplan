@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% block title %}{{ teacher.name }} – Schedule{% endblock %}
+{% block page_title %}<i class="fas fa-calendar me-2"></i>{{ teacher.name }}'s Schedule{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h5 class="mb-1">{{ teacher.name }}</h5>
+    <span class="badge bg-secondary">{{ teacher.dept or 'N/A' }}</span>
+  </div>
+  <a href="{{ url_for('teacher_view') }}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-arrow-left me-1"></i>Back</a>
+</div>
+<div class="card">
+  <div class="card-body p-0" style="overflow-x:auto;">
+    <table class="tt-table">
+      <thead>
+        <tr>
+          <th>Day</th>
+          {% for p in periods %}
+            {% if p[0] == 'BREAK' %}
+              <th style="background:#f57f17;">☕<br><small>BREAK</small></th>
+            {% elif p[0] == 'LUNCH' %}
+              <th style="background:#880e4f;">🍽<br><small>LUNCH</small></th>
+            {% else %}
+              <th>P{{ p[0] }}<br><small style="font-weight:400;">{{ p[1] }}–{{ p[2] }}</small></th>
+            {% endif %}
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for day in days %}
+        <tr>
+          <td class="day-col">{{ day }}</td>
+          {% for p in periods %}
+            {% if p[0] == 'BREAK' %}
+              <td class="cell-break"><small>BREAK</small></td>
+            {% elif p[0] == 'LUNCH' %}
+              <td class="cell-lunch"><small>LUNCH</small></td>
+            {% elif day == 'SAT' and p[0] not in [1,2,3,4] %}
+              <td class="cell-na">—</td>
+            {% elif p[0] in grid[day] %}
+              {% set e = grid[day][p[0]] %}
+              {% if e.is_lab %}
+                <td class="cell-lab">← {{ e.sub_name }} LAB →<br><small>{{ e.dept }}</small></td>
+              {% else %}
+                <td><b style="font-size:.8rem;color:#1a237e;">{{ e.sub_name }}</b><br><small class="text-muted">{{ e.dept }}</small></td>
+              {% endif %}
+            {% else %}
+              <td class="cell-free">FREE</td>
+            {% endif %}
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

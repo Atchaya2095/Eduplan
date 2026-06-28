@@ -1,0 +1,325 @@
+{% extends 'base.html' %}
+{% block title %}Admin Panel{% endblock %}
+{% block page_title %}<i class="fas fa-cog me-2"></i>Admin Panel{% endblock %}
+{% block content %}
+<ul class="nav nav-tabs mb-4" id="adminTabs">
+  <li class="nav-item"><a class="nav-link {% if active_tab=='teachers' %}active{% endif %}" data-bs-toggle="tab" href="#teachers"><i class="fas fa-chalkboard-teacher me-1"></i>Teachers</a></li>
+  <li class="nav-item"><a class="nav-link {% if active_tab=='subjects' %}active{% endif %}" data-bs-toggle="tab" href="#subjects"><i class="fas fa-book me-1"></i>Subjects</a></li>
+  <li class="nav-item"><a class="nav-link {% if active_tab=='departments' %}active{% endif %}" data-bs-toggle="tab" href="#departments"><i class="fas fa-building me-1"></i>Departments</a></li>
+  <li class="nav-item"><a class="nav-link {% if active_tab=='users' %}active{% endif %}" data-bs-toggle="tab" href="#users"><i class="fas fa-users me-1"></i>Users</a></li>
+</ul>
+
+<div class="tab-content">
+<!-- TEACHERS -->
+<div class="tab-pane fade {% if active_tab=='teachers' %}show active{% endif %}" id="teachers">
+
+  <!-- Department selector for Teachers -->
+  <div class="card mb-4">
+    <div class="card-body py-3">
+      <form method="GET" action="{{ url_for('admin') }}" class="row g-2 align-items-end">
+        <input type="hidden" name="tab" value="teachers">
+        <div class="col-md-6">
+          <label class="form-label mb-1"><b>Select Department</b></label>
+          <select name="teacher_dept" class="form-select" onchange="this.form.submit()">
+            <option value="">-- Select Department to View Teachers --</option>
+            {% for d in departments %}
+            <option value="{{ d.id }}" {% if teacher_dept_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <button type="submit" class="btn btn-outline-primary"><i class="fas fa-filter me-1"></i>View</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  {% if teacher_dept_id %}
+  <div class="row g-4">
+    <div class="col-md-4">
+      <div class="card">
+        <div class="card-header bg-primary text-white"><i class="fas fa-plus me-2"></i>Add Teacher to {{ teacher_dept_name }}</div>
+        <div class="card-body">
+          <form method="POST" action="{{ url_for('add_teacher') }}">
+            <input type="hidden" name="redirect_dept" value="{{ teacher_dept_id }}">
+            <div class="mb-3">
+              <label class="form-label">Teacher Name</label>
+              <input type="text" name="name" class="form-control" placeholder="e.g. Dr. Smith" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Department</label>
+              <select name="department_id" class="form-select" required>
+                {% for d in departments %}
+                <option value="{{ d.id }}" {% if d.id == teacher_dept_id %}selected{% endif %}>{{ d.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <button class="btn btn-primary w-100"><i class="fas fa-save me-2"></i>Add Teacher</button>
+          </form>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-8">
+      <div class="card">
+        <div class="card-header bg-white"><b>Teachers in {{ teacher_dept_name }}</b> <span class="badge bg-primary">{{ teachers|length }}</span></div>
+        <div class="card-body p-0">
+          <table class="table table-hover mb-0">
+            <thead style="background:#f8f9fa;"><tr><th>#</th><th>Name</th><th>Department</th><th>Action</th></tr></thead>
+            <tbody>
+              {% for t in teachers %}
+              <tr>
+                <td>{{ loop.index }}</td>
+                <td><i class="fas fa-user me-1 text-muted"></i>{{ t.name }}</td>
+                <td><span class="badge bg-secondary">{{ t.dept or 'N/A' }}</span></td>
+                <td><a href="{{ url_for('delete_teacher', tid=t.id, tab='teachers', teacher_dept=teacher_dept_id) }}" class="btn btn-sm btn-outline-danger" onclick="return confirm('Delete this teacher?')"><i class="fas fa-trash"></i></a></td>
+              </tr>
+              {% else %}
+              <tr><td colspan="4" class="text-center text-muted py-4">No teachers in this department yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="text-center text-muted py-5">
+    <i class="fas fa-building fa-3x mb-3 d-block"></i>
+    Please select a department above to view or add teachers.
+  </div>
+  {% endif %}
+</div>
+
+<!-- SUBJECTS -->
+<div class="tab-pane fade {% if active_tab=='subjects' %}show active{% endif %}" id="subjects">
+
+  <!-- Department + Semester selector for Subjects -->
+  <div class="card mb-4">
+    <div class="card-body py-3">
+      <form method="GET" action="{{ url_for('admin') }}" class="row g-2 align-items-end">
+        <input type="hidden" name="tab" value="subjects">
+        <div class="col-md-5">
+          <label class="form-label mb-1"><b>Select Department</b></label>
+          <select name="subject_dept" class="form-select" onchange="this.form.submit()">
+            <option value="">-- Select Department --</option>
+            {% for d in departments %}
+            <option value="{{ d.id }}" {% if subject_dept_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label mb-1"><b>Select Semester</b></label>
+          <select name="subject_sem" class="form-select" onchange="this.form.submit()">
+            <option value="">-- Select Semester --</option>
+            {% for i in range(1,9) %}
+            <option value="{{ i }}" {% if subject_sem == i|string %}selected{% endif %}>Sem {{ i }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <button type="submit" class="btn btn-outline-success"><i class="fas fa-filter me-1"></i>View</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  {% if subject_dept_id and subject_sem %}
+  <div class="row g-4">
+    <div class="col-md-5">
+      <div class="card">
+        <div class="card-header bg-success text-white"><i class="fas fa-plus me-2"></i>Add Subject to {{ subject_dept_name }} – Sem {{ subject_sem }}</div>
+        <div class="card-body">
+          <form method="POST" action="{{ url_for('add_subject') }}">
+            <input type="hidden" name="redirect_dept" value="{{ subject_dept_id }}">
+            <input type="hidden" name="redirect_sem" value="{{ subject_sem }}">
+            <div class="row g-2">
+              <div class="col-12">
+                <label class="form-label">Subject Name</label>
+                <input type="text" name="name" class="form-control" placeholder="e.g. Data Structures" required>
+              </div>
+              <div class="col-12">
+                <label class="form-label">Subject Code</label>
+                <input type="text" name="code" class="form-control" placeholder="e.g. CS301">
+              </div>
+              <div class="col-12">
+                <label class="form-label">Department</label>
+                <select name="department_id" class="form-select" required>
+                  {% for d in departments %}
+                  <option value="{{ d.id }}" {% if d.id == subject_dept_id %}selected{% endif %}>{{ d.name }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-12">
+                <label class="form-label">Semester</label>
+                <select name="semester" class="form-select" required>
+                  {% for i in range(1,9) %}
+                  <option value="{{ i }}" {% if i|string == subject_sem %}selected{% endif %}>Sem {{ i }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-12">
+                <label class="form-label">Subject Type</label>
+                <select name="subject_type" id="subType" class="form-select" onchange="updateHourFields()">
+                  <option value="theory">Theory Only</option>
+                  <option value="lab">Lab Only</option>
+                  <option value="theory_lab">Theory + Lab</option>
+                </select>
+              </div>
+              <div class="col-6">
+                <label class="form-label">Credits</label>
+                <select name="credits" class="form-select">
+                  {% for i in range(0,6) %}<option value="{{ i }}" {% if i==3 %}selected{% endif %}>{{ i }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="col-6" id="theoryField">
+                <label class="form-label">Theory Hrs/Week</label>
+                <select name="theory_hours" class="form-select">
+                  {% for i in range(1,7) %}<option value="{{ i }}" {% if i==3 %}selected{% endif %}>{{ i }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="col-6" id="labField" style="display:none;">
+                <label class="form-label">Lab Hrs/Week</label>
+                <select name="lab_hours" class="form-select">
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                  <option value="4">4</option>
+                </select>
+              </div>
+            </div>
+            <button class="btn btn-success w-100 mt-3"><i class="fas fa-save me-2"></i>Add Subject</button>
+          </form>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-7">
+      <div class="card">
+        <div class="card-header bg-white"><b>Subjects in {{ subject_dept_name }} – Sem {{ subject_sem }}</b> <span class="badge bg-success">{{ subjects|length }}</span></div>
+        <div class="card-body p-0">
+          <table class="table table-hover mb-0" style="font-size:.85rem;">
+            <thead style="background:#f8f9fa;"><tr><th>#</th><th>Name</th><th>Code</th><th>Dept</th><th>Sem</th><th>Type</th><th>T/L hrs</th><th></th></tr></thead>
+            <tbody>
+              {% for s in subjects %}
+              <tr>
+                <td>{{ loop.index }}</td>
+                <td>{{ s.name }}</td>
+                <td><code>{{ s.code }}</code></td>
+                <td><span class="badge bg-secondary" style="font-size:.7rem;">{{ s.dept or 'N/A' }}</span></td>
+                <td><span class="badge bg-info text-dark" style="font-size:.7rem;">Sem {{ s.semester }}</span></td>
+                <td>
+                  {% if s.subject_type=='theory' %}<span class="badge bg-primary">Theory</span>
+                  {% elif s.subject_type=='lab' %}<span class="badge bg-danger">Lab</span>
+                  {% else %}<span class="badge bg-warning text-dark">T+L</span>{% endif %}
+                </td>
+                <td>{{ s.theory_hours }}h / {{ s.lab_hours }}h</td>
+                <td><a href="{{ url_for('delete_subject', sid=s.id, tab='subjects', subject_dept=subject_dept_id, subject_sem=subject_sem) }}" class="btn btn-sm btn-outline-danger" onclick="return confirm('Delete?')"><i class="fas fa-trash"></i></a></td>
+              </tr>
+              {% else %}
+              <tr><td colspan="8" class="text-center text-muted py-4">No subjects in this department/semester yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="text-center text-muted py-5">
+    <i class="fas fa-building fa-3x mb-3 d-block"></i>
+    Please select a Department and Semester above to view or add subjects.
+  </div>
+  {% endif %}
+</div>
+
+<!-- DEPARTMENTS -->
+<div class="tab-pane fade {% if active_tab=='departments' %}show active{% endif %}" id="departments">
+  <div class="row g-4">
+    <div class="col-md-4">
+      <div class="card">
+        <div class="card-header bg-warning text-dark"><i class="fas fa-plus me-2"></i>Add Department</div>
+        <div class="card-body">
+          <form method="POST" action="{{ url_for('add_department') }}">
+            <div class="mb-3">
+              <label class="form-label">Department Name</label>
+              <input type="text" name="name" class="form-control" placeholder="e.g. Information Technology" required>
+            </div>
+            <button class="btn btn-warning w-100"><i class="fas fa-save me-2"></i>Add Department</button>
+          </form>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-8">
+      <div class="card">
+        <div class="card-header bg-white"><b>All Departments</b></div>
+        <div class="card-body p-0">
+          <table class="table table-hover mb-0">
+            <thead style="background:#f8f9fa;"><tr><th>#</th><th>Department Name</th><th>Action</th></tr></thead>
+            <tbody>
+              {% for d in departments %}
+              <tr>
+                <td>{{ loop.index }}</td>
+                <td><i class="fas fa-building me-2 text-muted"></i>{{ d.name }}</td>
+                <td><a href="{{ url_for('delete_department', dept_id=d.id, tab='departments') }}" class="btn btn-sm btn-outline-danger" onclick="return confirm('Delete this department?')"><i class="fas fa-trash"></i></a></td>
+              </tr>
+              {% else %}
+              <tr><td colspan="3" class="text-center text-muted py-4">No departments added yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- USERS -->
+<div class="tab-pane fade {% if active_tab=='users' %}show active{% endif %}" id="users">
+  <div class="card">
+    <div class="card-header bg-white"><b>Registered Users</b></div>
+    <div class="card-body p-0">
+      <table class="table table-hover mb-0">
+        <thead style="background:#f8f9fa;"><tr><th>#</th><th>Username</th><th>Role</th><th>Action</th></tr></thead>
+        <tbody>
+          {% for u in users %}
+          <tr>
+            <td>{{ loop.index }}</td>
+            <td><i class="fas fa-user-circle me-2 text-muted"></i>{{ u.username }}</td>
+            <td>
+              {% if u.role=='admin' %}<span class="badge bg-danger">Admin</span>
+              {% else %}<span class="badge bg-secondary">User</span>{% endif %}
+            </td>
+            <td>
+              <form action="{{ url_for('delete_user', user_id=u.id) }}" method="post" style="display:inline;">
+                <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('Delete this user?');"><i class="fas fa-trash"></i></button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+function updateHourFields(){
+  var t=document.getElementById('subType').value;
+  document.getElementById('theoryField').style.display=(t==='lab')?'none':'block';
+  document.getElementById('labField').style.display=(t==='theory')?'none':'block';
+}
+
+// Restore active tab on load (so it survives the GET-redirect filter forms)
+document.addEventListener('DOMContentLoaded', function(){
+  var activeTab = "{{ active_tab }}";
+  if(activeTab){
+    var triggerEl = document.querySelector('#adminTabs a[href="#' + activeTab + '"]');
+    if(triggerEl){
+      var tab = new bootstrap.Tab(triggerEl);
+      tab.show();
+    }
+  }
+});
+</script>
+{% endblock %}

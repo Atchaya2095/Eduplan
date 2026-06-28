@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>EduPlan - Login</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #3949ab 0%, #6a1b9a 100%);
+      font-family: 'Segoe UI', sans-serif;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 420px;
+      border-radius: 16px;
+      border: none;
+      box-shadow: 0 10px 40px rgba(0,0,0,.25);
+    }
+    .login-card .card-body { padding: 2.2rem; }
+    .brand-icon {
+      width: 64px; height: 64px;
+      border-radius: 50%;
+      background: #3949ab;
+      color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.7rem;
+      margin: 0 auto 1rem;
+    }
+    .role-select { display: flex; gap: .6rem; margin-bottom: 1.2rem; }
+    .role-btn {
+      flex: 1;
+      border: 2px solid #e0e0e0;
+      border-radius: 10px;
+      background: #fff;
+      padding: .7rem .4rem;
+      text-align: center;
+      cursor: pointer;
+      transition: all .15s ease-in-out;
+      color: #555;
+      font-size: .85rem;
+    }
+    .role-btn i { display: block; font-size: 1.3rem; margin-bottom: .3rem; }
+    .role-btn.active {
+      border-color: #3949ab;
+      background: #e8eaf6;
+      color: #3949ab;
+      font-weight: 600;
+    }
+    .role-btn input { display: none; }
+    .btn-login {
+      background: #3949ab;
+      border: none;
+      padding: .65rem;
+      font-weight: 600;
+    }
+    .btn-login:hover { background: #2c3a8c; }
+  </style>
+</head>
+<body>
+  <div class="card login-card">
+    <div class="card-body">
+      <div class="brand-icon"><i class="fas fa-graduation-cap"></i></div>
+      <h4 class="text-center mb-1 fw-bold">EduPlan</h4>
+      <p class="text-center text-muted mb-4">Sign in to your account</p>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category }} py-2">{{ message }}</div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      <form method="POST" action="{{ url_for('login') }}" id="loginForm">
+        <label class="form-label fw-semibold mb-2">Login as:</label>
+        <div class="role-select">
+          <label class="role-btn active" data-role="admin">
+            <input type="radio" name="role" value="admin" checked>
+            <i class="fas fa-user-shield"></i>Admin
+          </label>
+          <label class="role-btn" data-role="teacher">
+            <input type="radio" name="role" value="teacher">
+            <i class="fas fa-chalkboard-teacher"></i>Teacher
+          </label>
+          <label class="role-btn" data-role="student">
+            <input type="radio" name="role" value="student">
+            <i class="fas fa-user-graduate"></i>Student
+          </label>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">Username</label>
+          <input type="text" name="username" class="form-control" required autofocus>
+        </div>
+        <div class="mb-4">
+          <label class="form-label">Password</label>
+          <input type="password" name="password" class="form-control" required>
+        </div>
+
+        <button type="submit" class="btn btn-login btn-primary w-100 text-white">
+          <i class="fas fa-sign-in-alt me-2"></i>Login
+        </button>
+      </form>
+
+      <p class="text-center mt-3 mb-0 small text-muted">
+        Don't have an account? <a href="{{ url_for('register') }}">Register</a>
+      </p>
+    </div>
+  </div>
+
+  <script>
+    document.querySelectorAll('.role-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        document.querySelectorAll('.role-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        btn.querySelector('input').checked = true;
+      });
+    });
+  </script>
+</body>
+</html>
