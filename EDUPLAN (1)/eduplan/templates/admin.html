@@ -277,7 +277,7 @@
     <div class="card-header bg-white"><b>Registered Users</b></div>
     <div class="card-body p-0">
       <table class="table table-hover mb-0">
-        <thead style="background:#f8f9fa;"><tr><th>#</th><th>Username</th><th>Role</th><th>Action</th></tr></thead>
+        <thead style="background:#f8f9fa;"><tr><th>#</th><th>Username</th><th>Role</th></tr></thead>
         <tbody>
           {% for u in users %}
           <tr>
@@ -286,11 +286,6 @@
             <td>
               {% if u.role=='admin' %}<span class="badge bg-danger">Admin</span>
               {% else %}<span class="badge bg-secondary">User</span>{% endif %}
-            </td>
-            <td>
-              <form action="{{ url_for('delete_user', user_id=u.id) }}" method="post" style="display:inline;">
-                <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('Delete this user?');"><i class="fas fa-trash"></i></button>
-              </form>
             </td>
           </tr>
           {% endfor %}

@@ -102,12 +102,6 @@ def init_db():
         c.execute("INSERT INTO users (username,password,role) VALUES ('teacher',?,'teacher')", (pw_t,))
     except:
         pass
-    # Default student
-    pw_s = hashlib.sha256('student123'.encode()).hexdigest()
-    try:
-        c.execute("INSERT INTO users (username,password,role) VALUES ('student',?,'student')", (pw_s,))
-    except:
-        pass
     # Sample departments
     for dept in ['Computer Science','Electronics','Mechanical','Civil']:
         try:
@@ -163,8 +157,6 @@ def role_redirect():
         return redirect(url_for('admin_dashboard'))
     elif role == 'teacher':
         return redirect(url_for('teacher_dashboard'))
-    elif role == 'student':
-        return redirect(url_for('student_dashboard'))
     return redirect(url_for('login'))
 
 @app.route('/login', methods=['GET','POST'])
@@ -172,10 +164,11 @@ def login():
     if request.method == 'POST':
         u = request.form['username']
         p = request.form['password']
+        role = request.form.get('role')
         conn = get_db()
         user = conn.execute(
-            "SELECT * FROM users WHERE username=? AND password=?",
-            (u, hash_pw(p))
+            "SELECT * FROM users WHERE username=? AND password=? AND role=?",
+            (u, hash_pw(p), role)
         ).fetchone()
         conn.close()
         if user:
@@ -183,7 +176,7 @@ def login():
             session['username'] = user['username']
             session['role'] = user['role']
             return role_redirect()
-        flash('Invalid username or password.', 'danger')
+        flash('Invalid username, password, or role.', 'danger')
     return render_template('login.html')
 
 @app.route('/register', methods=['GET','POST'])
@@ -250,18 +243,6 @@ def admin_dashboard():
 def teacher_dashboard():
     stats, recent = _dashboard_data()
     return render_template('teacher_dashboard.html', stats=stats, recent=recent)
-
-@app.route('/student_dashboard')
-@role_required('admin', 'student')
-def student_dashboard():
-    conn = get_db()
-    recent = conn.execute("""
-        SELECT t.id, t.semester, t.created_at, d.name as dept
-        FROM timetables t JOIN departments d ON t.department_id=d.id
-        ORDER BY t.id DESC LIMIT 5
-    """).fetchall()
-    conn.close()
-    return render_template('student_dashboard.html', recent=recent)
 
 
 
@@ -469,17 +450,19 @@ def generate():
     conn.close()
     return render_template('generate.html', departments=departments)
 
+SAT_GROUPS = [[1, 2], [3, 4]]
+WEEKDAY_GROUPS = [[1, 2], [3, 4], [5, 6, 7]]
+
+
 def generate_schedule(assignments, tt_id, conn):
-    """Smart timetable generator"""
-    slot_pool = {}
-    for day in DAYS:
-        if day == 'SAT':
-            slot_pool[day] = list(SAT_PERIODS)
-        else:
-            slot_pool[day] = list(WORK_PERIODS)
+    """Smart timetable generator with STRICT, continuous LAB block allocation."""
 
     teacher_busy = {}  # teacher_id -> set of (day, period)
     placed = []
+    day_period_used = {d: set() for d in DAYS}
+
+    def get_groups(day):
+        return SAT_GROUPS if day == 'SAT' else WEEKDAY_GROUPS
 
     def can_place(teacher_id, day, period):
         return (day, period) not in teacher_busy.get(teacher_id, set())
@@ -491,49 +474,124 @@ def generate_schedule(assignments, tt_id, conn):
             VALUES (?,?,?,?,?,?,?)""",
             (tt_id, day, period, subject_id, teacher_id, is_lab, lab_pair))
         placed.append((day, period))
+        day_period_used[day].add(period)
 
-    day_period_used = {d: set() for d in DAYS}
+    def try_block_in_periods(teacher_id, day, periods, lab_h):
+        """Find a single continuous window of EXACTLY lab_h free periods inside `periods`."""
+        if lab_h > len(periods):
+            return None
+        window_starts = list(range(0, len(periods) - lab_h + 1))
+        random.shuffle(window_starts)
+        for w in window_starts:
+            candidate = periods[w:w + lab_h]
+            if all(p not in day_period_used[day] for p in candidate) and \
+               all(can_place(teacher_id, day, p) for p in candidate):
+                return candidate
+        return None
 
-    # First place labs (need 2 consecutive)
+    # ── STEP 1: DETECT LAB SUBJECTS & PLACE AS FULL CONTINUOUS BLOCKS ──
     for sub_id, info in assignments.items():
-        if info['subject_type'] in ('lab', 'theory_lab'):
-            lab_h = info['lab_hours']
-            teacher_id = info['teacher_id']
-            sessions_needed = max(1, lab_h // 2)
-            for _ in range(sessions_needed):
-                days_shuffled = DAYS[:]
-                random.shuffle(days_shuffled)
-                for day in days_shuffled:
-                    available = []
-                    check_periods = SAT_PERIODS[:-1] if day=='SAT' else [1,2,3,5,6]
-                    for p in check_periods:
-                        if p not in day_period_used[day] and (p+1) not in day_period_used[day]:
-                            if (day=='SAT' and p+1 in SAT_PERIODS) or day!='SAT':
-                                if can_place(teacher_id, day, p) and can_place(teacher_id, day, p+1):
-                                    available.append(p)
-                    if available:
-                        p = random.choice(available)
-                        place(teacher_id, day, p, sub_id, is_lab=1, lab_pair=p)
-                        place(teacher_id, day, p+1, sub_id, is_lab=1, lab_pair=p)
-                        day_period_used[day].add(p)
-                        day_period_used[day].add(p+1)
-                        break
+        if info['subject_type'] not in ('lab', 'theory_lab'):
+            continue
 
-    # Place theory hours
+        lab_h = int(info['lab_hours'] or 0)
+        if lab_h <= 0:
+            continue
+
+        teacher_id = info['teacher_id']
+        block_placed = False
+
+        days_shuffled = DAYS[:]
+        random.shuffle(days_shuffled)
+
+        # Prefer a window that fits cleanly inside one break/lunch-free group
+        # (e.g. [1,2], [3,4], [5,6,7]) so the lab never crosses BREAK/LUNCH.
+        for day in days_shuffled:
+            groups = get_groups(day)[:]
+            random.shuffle(groups)
+            for group in groups:
+                candidate = try_block_in_periods(teacher_id, day, group, lab_h)
+                if candidate:
+                    for p in candidate:
+                        place(teacher_id, day, p, sub_id, is_lab=1, lab_pair=candidate[0])
+                    block_placed = True
+                    break
+            if block_placed:
+                break
+
+        # Fallback: lab_h is larger than any single group on every day.
+        # Still allocate the FULL block (no partial/no split) by scanning the
+        # day's entire period range as one continuous window.
+        if not block_placed:
+            for day in days_shuffled:
+                periods = list(SAT_PERIODS if day == 'SAT' else WORK_PERIODS)
+                candidate = try_block_in_periods(teacher_id, day, periods, lab_h)
+                if candidate:
+                    for p in candidate:
+                        place(teacher_id, day, p, sub_id, is_lab=1, lab_pair=candidate[0])
+                    block_placed = True
+                    break
+
+        # STRICT LOOP CONTROL: never silently skip/drop lab hours.
+        if not block_placed:
+            raise ValueError(
+                f"LAB ALLOCATION FAILED for subject_id={sub_id}: "
+                f"could not find {lab_h} continuous free periods for the assigned teacher. "
+                f"Reduce conflicting assignments or free up a day with {lab_h} consecutive slots."
+            )
+
+    # ── STEP 2: PLACE THEORY HOURS (one period at a time) ──
     for sub_id, info in assignments.items():
         teacher_id = info['teacher_id']
         theory_h = info['theory_hours'] if info['subject_type'] != 'lab' else 0
         for _ in range(theory_h):
             days_shuffled = DAYS[:]
             random.shuffle(days_shuffled)
+            placed_this_hour = False
             for day in days_shuffled:
-                avail = [p for p in (SAT_PERIODS if day=='SAT' else WORK_PERIODS)
+                avail = [p for p in (SAT_PERIODS if day == 'SAT' else WORK_PERIODS)
                          if p not in day_period_used[day] and can_place(teacher_id, day, p)]
                 if avail:
                     p = random.choice(avail)
                     place(teacher_id, day, p, sub_id, is_lab=0)
-                    day_period_used[day].add(p)
+                    placed_this_hour = True
                     break
+            if not placed_this_hour:
+                raise ValueError(
+                    f"THEORY ALLOCATION FAILED for subject_id={sub_id}: "
+                    f"no free period left for the assigned teacher."
+                )
+
+    # ── STEP 3: FINAL VALIDATION — assigned hours must EXACTLY match required hours ──
+    rows = conn.execute(
+        """SELECT subject_id, is_lab, COUNT(*) as cnt FROM timetable_entries
+           WHERE timetable_id=? GROUP BY subject_id, is_lab""",
+        (tt_id,)
+    ).fetchall()
+    assigned = {}
+    for r in rows:
+        assigned.setdefault(r['subject_id'], {'lab': 0, 'theory': 0})
+        if r['is_lab']:
+            assigned[r['subject_id']]['lab'] = r['cnt']
+        else:
+            assigned[r['subject_id']]['theory'] = r['cnt']
+
+    for sub_id, info in assignments.items():
+        required_lab = int(info['lab_hours'] or 0) if info['subject_type'] in ('lab', 'theory_lab') else 0
+        required_theory = int(info['theory_hours'] or 0) if info['subject_type'] != 'lab' else 0
+        got = assigned.get(sub_id, {'lab': 0, 'theory': 0})
+
+        if got['lab'] != required_lab:
+            raise ValueError(
+                f"VALIDATION FAILED — LAB hour mismatch for subject_id={sub_id}: "
+                f"required {required_lab}, assigned {got['lab']}"
+            )
+        if got['theory'] != required_theory:
+            raise ValueError(
+                f"VALIDATION FAILED — THEORY hour mismatch for subject_id={sub_id}: "
+                f"required {required_theory}, assigned {got['theory']}"
+            )
+
     conn.commit()
     return placed
 
@@ -626,7 +684,7 @@ def _subject_abbr(name):
     return abbr[:5] if abbr else 'SUB'
 
 @app.route('/timetable/<int:tt_id>/pdf')
-@role_required('admin', 'teacher', 'student')
+@role_required('admin', 'teacher')
 def download_pdf(tt_id):
     conn = get_db()
     tt = conn.execute("""SELECT t.*,d.name as dept FROM timetables t
